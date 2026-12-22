@@ -57,10 +57,9 @@ pub async fn save_zones(
     {
         let conn = state.db();
         for (zone_id, kobo) in fees {
-            pricing::update_zone_fee(&conn, zone_id, kobo)?;
+            pricing::update_zone_fee(&conn, &state.tariff, zone_id, kobo)?;
         }
     }
-    state.tariff.invalidate();
     state.sessions.flash(&user.token, "success", "Zone fees saved. New orders use them from now on.");
     Ok(Redirect::to("/settings/tariff").into_response())
 }
@@ -78,7 +77,7 @@ pub async fn save_bands(
     {
         let conn = state.db();
         for (band_id, kobo) in fees {
-            pricing::update_band_fee(&conn, band_id, kobo)?;
+            pricing::update_band_fee(&conn, &state.tariff, band_id, kobo)?;
         }
     }
     state.sessions.flash(&user.token, "success", "Distance band fees saved. New orders use them from now on.");

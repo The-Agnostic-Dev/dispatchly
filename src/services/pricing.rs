@@ -140,10 +140,14 @@ impl TariffCache {
     }
 }
 
-pub fn update_zone_fee(conn: &Connection, zone_id: i64, fee_kobo: i64) -> rusqlite::Result<usize> {
-    conn.execute("UPDATE zones SET base_fee_kobo = ?1 WHERE id = ?2", (fee_kobo, zone_id))
+pub fn update_zone_fee(conn: &Connection, cache: &TariffCache, zone_id: i64, fee_kobo: i64) -> rusqlite::Result<usize> {
+    let updated = conn.execute("UPDATE zones SET base_fee_kobo = ?1 WHERE id = ?2", (fee_kobo, zone_id))?;
+    cache.invalidate();
+    Ok(updated)
 }
 
-pub fn update_band_fee(conn: &Connection, band_id: i64, fee_kobo: i64) -> rusqlite::Result<usize> {
-    conn.execute("UPDATE distance_bands SET fee_kobo = ?1 WHERE id = ?2", (fee_kobo, band_id))
+pub fn update_band_fee(conn: &Connection, cache: &TariffCache, band_id: i64, fee_kobo: i64) -> rusqlite::Result<usize> {
+    let updated = conn.execute("UPDATE distance_bands SET fee_kobo = ?1 WHERE id = ?2", (fee_kobo, band_id))?;
+    cache.invalidate();
+    Ok(updated)
 }
