@@ -18,7 +18,7 @@ pub struct Board {
 }
 
 pub fn load(conn: &Connection, today: NaiveDate, query: &str) -> rusqlite::Result<Board> {
-    let waiting = select(conn, "o.status = 'pending' ORDER BY o.created_at DESC", &[])?;
+    let waiting = select(conn, "o.status = 'pending' ORDER BY o.created_at ASC", &[])?;
     let on_the_road = select(
         conn,
         "o.status IN ('assigned', 'picked_up') ORDER BY o.assigned_at",
