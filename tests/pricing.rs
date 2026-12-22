@@ -1,6 +1,6 @@
 mod common;
 
-use dispatchly::services::pricing::{BRIDGE_FEE_KOBO, EXPRESS_FEE_KOBO, QuoteError, TariffCache, update_zone_fee};
+use dispatchly::services::pricing::{BRIDGE_FEE_KOBO, EXPRESS_FEE_KOBO, QuoteError, TariffCache, update_band_fee, update_zone_fee};
 
 #[test]
 fn same_side_short_trip_is_zone_fee_only() {
@@ -59,4 +59,18 @@ fn cache_reloads_after_invalidate() {
     cache.invalidate();
     let after = cache.get(&conn).unwrap();
     assert_eq!(after.zones.iter().find(|z| z.id == zone).unwrap().base_fee_kobo, 200_000);
+}
+
+#[test]
+fn saving_a_band_fee_refreshes_the_cached_tariff() {
+    let conn = common::seeded();
+    let cache = TariffCache::default();
+    let before = cache.get(&conn).unwrap();
+    let band = before.bands.iter().find(|b| b.label == "10 to 20 km").unwrap().id;
+    update_band_fee(&conn, band, 150_000).unwrap();
+    let after = cache.get(&conn).unwrap();
+    assert_eq!(after.bands.iter().find(|b| b.id == band).unwrap().fee_kobo, 150_000);
+    let q = after.quote(common::area(&after, "Yaba"), common::area(&after, "Ikoyi"), 15.0, false).unwrap();
+    assert_eq!(q.band_fee_kobo, 150_000);
+    assert_eq!(q.total_kobo, 250_000 + 150_000 + BRIDGE_FEE_KOBO);
 }
