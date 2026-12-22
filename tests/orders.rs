@@ -140,25 +140,82 @@ fn waiting_queue_is_oldest_first() {
 #[tokio::test]
 async fn assigning_respects_rider_limit() {
     let state = common::state();
-    let (first, second, sule) = {
+    let (first, second, third, sule) = {
         let conn = state.db();
         let t = common::tariff(&conn);
         let a = orders::create(&conn, &t, &input(&t), "Tolulope Adebayo").unwrap();
         let b = orders::create(&conn, &t, &input(&t), "Tolulope Adebayo").unwrap();
-        (a, b, common::rider_id(&conn, "Sule Ibrahim"))
+        let c = orders::create(&conn, &t, &input(&t), "Tolulope Adebayo").unwrap();
+        (a, b, c, common::rider_id(&conn, "Sule Ibrahim"))
     };
-    let tunde = common::rider_id(&state.db(), "Tunde Bello");
 
     assert_eq!(dispatch::assign(&state, first, sule, "Tolulope Adebayo").await.unwrap(), "Sule Ibrahim");
+    assert_eq!(dispatch::assign(&state, second, sule, "Tolulope Adebayo").await.unwrap(), "Sule Ibrahim");
+    let error = dispatch::assign(&state, third, sule, "Ngozi Eze").await.unwrap_err();
     assert!(matches!(
-        dispatch::assign(&state, second, tunde, "Tolulope Adebayo").await,
-        Err(dispatch::AssignError::RiderFull { .. })
+        &error,
+        dispatch::AssignError::RiderFull { name: rider, capacity }
+            if rider == "Sule Ibrahim" && *capacity == 2
     ));
     assert!(matches!(
         dispatch::assign(&state, first, sule, "Tolulope Adebayo").await,
         Err(dispatch::AssignError::NotWaiting(_))
     ));
-    assert_eq!(riders::active_jobs(&state.db(), sule).unwrap(), 1);
+
+    let conn = state.db();
+    assert_eq!(orders::get(&conn, third).unwrap().status, "pending");
+    assert_eq!(riders::active_jobs(&conn, sule).unwrap(), 2);
+    let (actor, note): (String, String) = conn
+        .query_row(
+            "SELECT actor, note FROM order_events WHERE order_id = ?1 ORDER BY id DESC LIMIT 1",
+            [third],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!(actor, "Ngozi Eze");
+    assert!(note.contains("Sule Ibrahim"));
+}
+
+#[tokio::test]
+async fn concurrent_assignments_cannot_exceed_rider_limit() {
+    let state = common::state();
+    let (first, second, third, sule) = {
+        let conn = state.db();
+        let t = common::tariff(&conn);
+        let a = orders::create(&conn, &t, &input(&t), "Tolulope Adebayo").unwrap();
+        let b = orders::create(&conn, &t, &input(&t), "Tolulope Adebayo").unwrap();
+        let c = orders::create(&conn, &t, &input(&t), "Tolulope Adebayo").unwrap();
+        (a, b, c, common::rider_id(&conn, "Sule Ibrahim"))
+    };
+    dispatch::assign(&state, first, sule, "Tolulope Adebayo").await.unwrap();
+
+    let (tolu, ngozi) = tokio::join!(
+        dispatch::assign(&state, second, sule, "Tolulope Adebayo"),
+        dispatch::assign(&state, third, sule, "Ngozi Eze")
+    );
+    let (loser_order, loser_actor, error) = match (&tolu, &ngozi) {
+        (Ok(_), Err(error)) => (third, "Ngozi Eze", error),
+        (Err(error), Ok(_)) => (second, "Tolulope Adebayo", error),
+        _ => panic!("exactly one concurrent assignment must succeed"),
+    };
+    assert!(matches!(
+        error,
+        dispatch::AssignError::RiderFull { name: rider, capacity }
+            if rider == "Sule Ibrahim" && *capacity == 2
+    ));
+
+    let conn = state.db();
+    assert_eq!(riders::active_jobs(&conn, sule).unwrap(), 2);
+    assert_eq!(orders::get(&conn, loser_order).unwrap().status, "pending");
+    let (actor, note): (String, String) = conn
+        .query_row(
+            "SELECT actor, note FROM order_events WHERE order_id = ?1 ORDER BY id DESC LIMIT 1",
+            [loser_order],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!(actor, loser_actor);
+    assert!(note.contains("Sule Ibrahim"));
 }
 
 #[test]

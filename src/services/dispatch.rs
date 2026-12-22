@@ -58,6 +58,17 @@ pub async fn assign(state: &AppState, order_id: i64, rider_id: i64, actor: &str)
         return Err(AssignError::RiderInactive(rider.name));
     }
     if carrying >= rider.capacity {
+        let conn = state.db();
+        orders::log_event(
+            &conn,
+            order.id,
+            "rejected",
+            &format!(
+                "Limit reached: {} has {} of {} active jobs; assignment refused.",
+                rider.name, carrying, rider.capacity
+            ),
+            actor,
+        )?;
         return Err(AssignError::RiderFull { name: rider.name, capacity: rider.capacity });
     }
 
@@ -69,10 +80,44 @@ pub async fn assign(state: &AppState, order_id: i64, rider_id: i64, actor: &str)
         .map_err(|e| AssignError::Notify(e.0))?;
 
     let conn = state.db();
-    conn.execute(
-        "UPDATE orders SET rider_id = ?1, status = 'assigned', assigned_at = ?2 WHERE id = ?3",
-        rusqlite::params![rider.id, crate::clock::to_db(crate::clock::now()), order.id],
+    let assigned_at = crate::clock::to_db(crate::clock::now());
+    let changed = conn.execute(
+        "UPDATE orders
+         SET rider_id = ?1, status = 'assigned', assigned_at = ?2
+         WHERE id = ?3
+           AND status = 'pending'
+           AND EXISTS (SELECT 1 FROM riders WHERE id = ?1 AND active = 1)
+           AND (SELECT COUNT(*) FROM orders WHERE rider_id = ?1 AND status IN ('assigned', 'picked_up'))
+               < (SELECT capacity FROM riders WHERE id = ?1)",
+        rusqlite::params![rider.id, assigned_at, order.id],
     )?;
+
+    if changed == 0 {
+        let order = orders::get(&conn, order_id)?;
+        let rider = riders::get(&conn, rider_id)?;
+        let carrying = riders::active_jobs(&conn, rider_id)?;
+        if order.status != "pending" {
+            return Err(AssignError::NotWaiting(order.reference));
+        }
+        if !rider.active {
+            return Err(AssignError::RiderInactive(rider.name));
+        }
+        if carrying >= rider.capacity {
+            orders::log_event(
+                &conn,
+                order.id,
+                "rejected",
+                &format!(
+                    "Limit reached: {} has {} of {} active jobs; assignment refused.",
+                    rider.name, carrying, rider.capacity
+                ),
+                actor,
+            )?;
+            return Err(AssignError::RiderFull { name: rider.name, capacity: rider.capacity });
+        }
+        return Err(AssignError::Store("Assignment could not be saved.".to_string()));
+    }
+
     orders::log_event(&conn, order.id, "assigned", &format!("Assigned to {}", rider.name), actor)?;
     Ok(rider.name)
 }
