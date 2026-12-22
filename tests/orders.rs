@@ -152,8 +152,11 @@ async fn assigning_respects_rider_limit() {
     assert_eq!(dispatch::assign(&state, first, sule, "Tolulope Adebayo").await.unwrap(), "Sule Ibrahim");
     assert_eq!(dispatch::assign(&state, second, sule, "Tolulope Adebayo").await.unwrap(), "Sule Ibrahim");
     let error = dispatch::assign(&state, third, sule, "Ngozi Eze").await.unwrap_err();
-    assert!(matches!(error, dispatch::AssignError::RiderFull { .. }));
-    assert!(error.to_string().contains("already has 2 active jobs"));
+    assert!(matches!(
+        &error,
+        dispatch::AssignError::RiderFull { rider, capacity }
+            if rider == "Sule Ibrahim" && *capacity == 2
+    ));
     assert!(matches!(
         dispatch::assign(&state, first, sule, "Tolulope Adebayo").await,
         Err(dispatch::AssignError::NotWaiting(_))
@@ -195,8 +198,11 @@ async fn concurrent_assignments_cannot_exceed_rider_limit() {
         (Err(error), Ok(_)) => (second, "Tolulope Adebayo", error),
         _ => panic!("exactly one concurrent assignment must succeed"),
     };
-    assert!(matches!(error, dispatch::AssignError::RiderFull { .. }));
-    assert!(error.to_string().contains("already has 2 active jobs"));
+    assert!(matches!(
+        error,
+        dispatch::AssignError::RiderFull { rider, capacity }
+            if rider == "Sule Ibrahim" && *capacity == 2
+    ));
 
     let conn = state.db();
     assert_eq!(riders::active_jobs(&conn, sule).unwrap(), 2);
