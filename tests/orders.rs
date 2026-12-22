@@ -5,6 +5,7 @@ use dispatchly::{
     services::{
         board, dispatch,
         orders::{self, Action, OrderInput},
+        pricing::{TariffCache, update_band_fee},
         remittance, riders,
     },
 };
@@ -285,4 +286,34 @@ fn delivered_from_assigned_leaves_rider_jobs_and_marks_board() {
     assert!(!b.on_the_road.iter().any(|o| o.customer_name == "Chinelo Okoro"));
 
     assert!(!orders::transition(&conn, id, Action::Delivered, None, "Musa Abdullahi").unwrap());
+}
+
+#[test]
+fn updated_distance_band_fee_is_charged_and_displayed() {
+    let conn = common::seeded();
+    let cache = TariffCache::default();
+    let before = cache.get(&conn).unwrap();
+    let band = before.bands.iter().find(|b| b.label == "10 to 20 km").unwrap().id;
+    update_band_fee(&conn, &cache, band, 150_000).unwrap();
+    let t = cache.get(&conn).unwrap();
+
+    let mut fresh = input(&t);
+    fresh.dropoff_area_id = common::area(&t, "Surulere");
+    fresh.dropoff_address = "22 Bode Thomas St".into();
+    fresh.distance_km = 15.0;
+    let id = orders::create(&conn, &t, &fresh, "Tolulope Adebayo").unwrap();
+    let order = orders::get(&conn, id).unwrap();
+    assert_eq!(order.band_fee_kobo, 150_000);
+    assert_eq!(order.fee_kobo, 330_000);
+
+    let user = dispatchly::auth::authenticate(&conn, "tolu", dispatchly::seed::DEMO_PASSWORD)
+        .unwrap()
+        .expect("seeded dispatcher");
+    let env = dispatchly::views::environment(std::path::Path::new("templates"));
+    let template = env.get_template("order_detail.html").unwrap();
+    let html = template
+        .render(minijinja::context! { order => &order, user => &user, flash => Option::<dispatchly::auth::Flash>::None })
+        .unwrap();
+    assert!(html.contains("₦1,500.00"));
+    assert!(html.contains("data-fee-total=\"330000\""));
 }
