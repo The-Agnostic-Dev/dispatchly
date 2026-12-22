@@ -55,7 +55,7 @@ fn cache_reloads_after_invalidate() {
     let cache = TariffCache::default();
     let before = cache.get(&conn).unwrap();
     let zone = before.zones.iter().find(|z| z.code == "A").unwrap().id;
-    update_zone_fee(&conn, zone, 200_000).unwrap();
+    update_zone_fee(&conn, &cache, zone, 200_000).unwrap();
     cache.invalidate();
     let after = cache.get(&conn).unwrap();
     assert_eq!(after.zones.iter().find(|z| z.id == zone).unwrap().base_fee_kobo, 200_000);
@@ -67,7 +67,7 @@ fn saving_a_band_fee_refreshes_the_cached_tariff() {
     let cache = TariffCache::default();
     let before = cache.get(&conn).unwrap();
     let band = before.bands.iter().find(|b| b.label == "10 to 20 km").unwrap().id;
-    update_band_fee(&conn, band, 150_000).unwrap();
+    update_band_fee(&conn, &cache, band, 150_000).unwrap();
     let after = cache.get(&conn).unwrap();
     assert_eq!(after.bands.iter().find(|b| b.id == band).unwrap().fee_kobo, 150_000);
     let q = after.quote(common::area(&after, "Yaba"), common::area(&after, "Ikoyi"), 15.0, false).unwrap();

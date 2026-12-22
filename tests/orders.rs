@@ -294,7 +294,7 @@ fn updated_distance_band_fee_is_charged_and_displayed() {
     let cache = TariffCache::default();
     let before = cache.get(&conn).unwrap();
     let band = before.bands.iter().find(|b| b.label == "10 to 20 km").unwrap().id;
-    update_band_fee(&conn, band, 150_000).unwrap();
+    update_band_fee(&conn, &cache, band, 150_000).unwrap();
     let t = cache.get(&conn).unwrap();
 
     let mut fresh = input(&t);
