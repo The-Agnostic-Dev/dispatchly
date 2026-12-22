@@ -154,7 +154,7 @@ async fn assigning_respects_rider_limit() {
     let error = dispatch::assign(&state, third, sule, "Ngozi Eze").await.unwrap_err();
     assert!(matches!(
         &error,
-        dispatch::AssignError::RiderFull { rider, capacity }
+        dispatch::AssignError::RiderFull { name: rider, capacity }
             if rider == "Sule Ibrahim" && *capacity == 2
     ));
     assert!(matches!(
@@ -200,7 +200,7 @@ async fn concurrent_assignments_cannot_exceed_rider_limit() {
     };
     assert!(matches!(
         error,
-        dispatch::AssignError::RiderFull { rider, capacity }
+        dispatch::AssignError::RiderFull { name: rider, capacity }
             if rider == "Sule Ibrahim" && *capacity == 2
     ));
 
