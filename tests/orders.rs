@@ -107,6 +107,36 @@ fn board_lists_each_column() {
     assert_eq!(found.waiting[0].customer_name, "Adaeze Nwankwo");
 }
 
+#[test]
+fn waiting_queue_is_oldest_first() {
+    let conn = common::seeded();
+    let b = board::load(&conn, clock::today(), "").unwrap();
+    assert_eq!(b.waiting.len(), 5);
+    for pair in b.waiting.windows(2) {
+        assert!(
+            pair[0].created_at <= pair[1].created_at,
+            "waiting orders must be oldest first"
+        );
+    }
+    assert_eq!(b.waiting.first().unwrap().customer_name, "Bisi Adewale");
+    assert_eq!(b.waiting.last().unwrap().customer_name, "Segun Ojo");
+
+    let t = common::tariff(&conn);
+    let mut fresh = input(&t);
+    fresh.customer_name = "Chinedu Eze".into();
+    orders::create(&conn, &t, &fresh, "Tolulope Adebayo").unwrap();
+    let b = board::load(&conn, clock::today(), "").unwrap();
+    assert_eq!(b.waiting.len(), 6);
+    for pair in b.waiting.windows(2) {
+        assert!(
+            pair[0].created_at <= pair[1].created_at,
+            "waiting orders must stay oldest first after a new order"
+        );
+    }
+    assert_eq!(b.waiting.first().unwrap().customer_name, "Bisi Adewale");
+    assert_eq!(b.waiting.last().unwrap().customer_name, "Chinedu Eze");
+}
+
 #[tokio::test]
 async fn assigning_respects_rider_limit() {
     let state = common::state();
