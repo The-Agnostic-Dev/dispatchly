@@ -163,7 +163,7 @@ impl Action {
     fn allowed_from(self, status: &str) -> bool {
         match self {
             Action::PickedUp => status == "assigned",
-            Action::Delivered => status == "picked_up",
+            Action::Delivered => matches!(status, "assigned" | "picked_up"),
             Action::Failed => matches!(status, "assigned" | "picked_up"),
             Action::Cancel => matches!(status, "pending" | "assigned"),
         }
