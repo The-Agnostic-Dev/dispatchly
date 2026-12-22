@@ -193,3 +193,39 @@ fn remittance_sheet_tracks_what_was_handed_in() {
     assert_eq!(row(&conn).outstanding_kobo, 0);
     assert_eq!(riders::cash_on_hand(&conn, musa).unwrap(), 0);
 }
+
+#[test]
+fn delivered_from_assigned_leaves_rider_jobs_and_marks_board() {
+    let conn = common::seeded();
+    let t = common::tariff(&conn);
+    let mut fresh = input(&t);
+    fresh.customer_name = "Chinelo Okoro".into();
+    let id = orders::create(&conn, &t, &fresh, "Tolulope Adebayo").unwrap();
+    let musa = common::rider_id(&conn, "Musa Abdullahi");
+    conn.execute(
+        "UPDATE orders SET rider_id = ?1, status = 'assigned', assigned_at = ?2 WHERE id = ?3",
+        (musa, clock::to_db(clock::now()), id),
+    )
+    .unwrap();
+
+    let jobs = riders::jobs(&conn, musa).unwrap();
+    assert!(jobs.0.iter().any(|j| j.customer_name == "Chinelo Okoro"));
+
+    assert!(orders::transition(&conn, id, Action::Delivered, None, "Musa Abdullahi").unwrap());
+    let order = orders::get(&conn, id).unwrap();
+    assert_eq!(order.status, "delivered");
+    let delivered_at: Option<String> = conn
+        .query_row("SELECT delivered_at FROM orders WHERE id = ?1", [id], |r| r.get(0))
+        .unwrap();
+    assert!(delivered_at.is_some());
+
+    let jobs = riders::jobs(&conn, musa).unwrap();
+    assert!(!jobs.0.iter().any(|j| j.customer_name == "Chinelo Okoro"));
+    assert!(jobs.1.iter().any(|j| j.customer_name == "Chinelo Okoro"));
+
+    let b = board::load(&conn, clock::today(), "").unwrap();
+    assert!(b.delivered_today.iter().any(|o| o.customer_name == "Chinelo Okoro"));
+    assert!(!b.on_the_road.iter().any(|o| o.customer_name == "Chinelo Okoro"));
+
+    assert!(!orders::transition(&conn, id, Action::Delivered, None, "Musa Abdullahi").unwrap());
+}

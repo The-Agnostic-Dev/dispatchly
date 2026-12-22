@@ -129,7 +129,7 @@ pub async fn change_status(
     } else {
         Some(money::parse_naira(&form.cash).ok_or_else(|| AppError::BadRequest("Cash collected must be an amount in naira.".into()))?)
     };
-    let reference = {
+    let (reference, applied) = {
         let conn = state.db();
         let order = orders::get(&conn, id)?;
         let allowed = match user.role {
@@ -137,10 +137,14 @@ pub async fn change_status(
             role => role.can_dispatch(),
         };
         user.require(allowed)?;
-        orders::transition(&conn, id, action, cash, &user.display_name)?;
-        order.reference
+        let applied = orders::transition(&conn, id, action, cash, &user.display_name)?;
+        (order.reference, applied)
     };
-    state.sessions.flash(&user.token, "success", format!("{reference} marked as {}.", action.past_tense()));
+    if applied {
+        state.sessions.flash(&user.token, "success", format!("{reference} marked as {}.", action.past_tense()));
+    } else {
+        state.sessions.flash(&user.token, "error", format!("{reference} was not updated. Refresh to see its current status."));
+    }
     let back = if form.back.starts_with('/') { form.back } else { format!("/orders/{id}") };
     Ok(Redirect::to(&back).into_response())
 }
