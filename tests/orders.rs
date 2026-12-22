@@ -209,7 +209,7 @@ fn delivered_from_assigned_leaves_rider_jobs_and_marks_board() {
     .unwrap();
 
     let jobs = riders::jobs(&conn, musa).unwrap();
-    assert!(jobs.current.iter().any(|j| j.customer_name == "Chinelo Okoro"));
+    assert!(jobs.0.iter().any(|j| j.customer_name == "Chinelo Okoro"));
 
     assert!(orders::transition(&conn, id, Action::Delivered, None, "Musa Abdullahi").unwrap());
     let order = orders::get(&conn, id).unwrap();
@@ -220,8 +220,8 @@ fn delivered_from_assigned_leaves_rider_jobs_and_marks_board() {
     assert!(delivered_at.is_some());
 
     let jobs = riders::jobs(&conn, musa).unwrap();
-    assert!(!jobs.current.iter().any(|j| j.customer_name == "Chinelo Okoro"));
-    assert!(jobs.recent.iter().any(|j| j.customer_name == "Chinelo Okoro"));
+    assert!(!jobs.0.iter().any(|j| j.customer_name == "Chinelo Okoro"));
+    assert!(jobs.1.iter().any(|j| j.customer_name == "Chinelo Okoro"));
 
     let b = board::load(&conn, clock::today(), "").unwrap();
     assert!(b.delivered_today.iter().any(|o| o.customer_name == "Chinelo Okoro"));
